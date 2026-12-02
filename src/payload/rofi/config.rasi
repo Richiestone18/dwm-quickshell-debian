@@ -1,0 +1,47 @@
+configuration {
+    modi: "drun,run,window";
+    show-icons: true;
+    font: "JetBrains Mono 12";
+    terminal: "kitty";
+    drun-display-format: "{name}";
+}
+@import "colors.rasi"
+
+* {
+    background-color: @bg;
+    text-color: @fg;
+}
+window {
+    width: 680px;
+    border: 2px;
+    border-color: @accent;
+    border-radius: 12px;
+}
+mainbox { padding: 12px; }
+inputbar {
+    children: [ prompt, entry ];
+    padding: 10px;
+    border-radius: 8px;
+    background-color: @bg-alt;
+}
+prompt { color: @accent; }
+entry {
+    placeholder: "Escribe para buscar…";
+    text-color: @fg;
+    placeholder-color: @fg-alt;
+}
+listview {
+    lines: 8;
+    spacing: 6px;
+    padding: 10px 0 0 0;
+}
+element {
+    padding: 8px;
+    border-radius: 6px;
+}
+element selected.normal {
+    background-color: @selected-bg;
+    text-color: @selected-fg;
+}
+element urgent { text-color: @urgent; }
+element-icon { size: 24px; }

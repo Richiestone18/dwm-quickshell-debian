@@ -1,0 +1,501 @@
+diff --git a/dwm.c b/dwm.c
+--- a/dwm.c
++++ b/dwm.c
+@@ -61,7 +61,9 @@
+ enum { SchemeNorm, SchemeSel }; /* color schemes */
+ enum { NetSupported, NetWMName, NetWMState, NetWMCheck,
+        NetWMFullscreen, NetActiveWindow, NetWMWindowType,
+-       NetWMWindowTypeDialog, NetClientList, NetLast }; /* EWMH atoms */
++       NetWMWindowTypeDialog, NetWMWindowTypeDock, NetWMStrut,
++       NetWMStrutPartial, NetClientList, NetNumberOfDesktops,
++       NetCurrentDesktop, NetDesktopNames, NetWMDesktop, NetLast }; /* EWMH atoms */
+ enum { WMProtocols, WMDelete, WMState, WMTakeFocus, WMLast }; /* default atoms */
+ enum { ClkTagBar, ClkLtSymbol, ClkStatusText, ClkWinTitle,
+        ClkClientWin, ClkRootWin, ClkLast }; /* clicks */
+@@ -83,6 +85,11 @@
+ 
+ typedef struct Monitor Monitor;
+ typedef struct Client Client;
++typedef struct Dock Dock;
++struct Dock {
++	Window win;
++	Dock *next;
++};
+ struct Client {
+ 	char name[256];
+ 	float mina, maxa;
+@@ -123,6 +130,7 @@
+ 	unsigned int tagset[2];
+ 	int showbar;
+ 	int topbar;
++	int ebl, ebr, ebt, ebb; /* space reserved by external docks */
+ 	Client *clients;
+ 	Client *sel;
+ 	Client *stack;
+@@ -157,6 +165,7 @@
+ static void configurerequest(XEvent *e);
+ static Monitor *createmon(void);
+ static void destroynotify(XEvent *e);
++static int dockremove(Window w);
+ static void detach(Client *c);
+ static void detachstack(Client *c);
+ static Monitor *dirtomon(int dir);
+@@ -169,8 +178,10 @@
+ static void focusmon(const Arg *arg);
+ static void focusstack(const Arg *arg);
+ static Atom getatomprop(Client *c, Atom prop);
++static int getcardinals(Window w, Atom prop, long count, unsigned long *data);
+ static int getrootptr(int *x, int *y);
+ static long getstate(Window w);
++static void getstrut(Window w, unsigned long s[12]);
+ static int gettextprop(Window w, Atom atom, char *text, unsigned int size);
+ static void grabbuttons(Client *c, int focused);
+ static void grabkeys(void);
+@@ -178,7 +189,9 @@
+ static void keypress(XEvent *e);
+ static void killclient(const Arg *arg);
+ static void manage(Window w, XWindowAttributes *wa);
++static void managedock(Window w);
+ static void mappingnotify(XEvent *e);
++static void mapnotify(XEvent *e);
+ static void maprequest(XEvent *e);
+ static void monocle(Monitor *m);
+ static void motionnotify(XEvent *e);
+@@ -197,6 +210,7 @@
+ static int sendevent(Client *c, Atom proto);
+ static void sendmon(Client *c, Monitor *m);
+ static void setclientstate(Client *c, long state);
++static void setclienttagprop(Client *c);
+ static void setfocus(Client *c);
+ static void setfullscreen(Client *c, int fullscreen);
+ static void setlayout(const Arg *arg);
+@@ -216,17 +230,20 @@
+ static void unmanage(Client *c, int destroyed);
+ static void unmapnotify(XEvent *e);
+ static void updatebarpos(Monitor *m);
++static void updatecurrentdesktop(void);
+ static void updatebars(void);
+ static void updateclientlist(void);
+ static int updategeom(void);
+ static void updatenumlockmask(void);
+ static void updatesizehints(Client *c);
+ static void updatestatus(void);
++static void updatestruts(void);
+ static void updatetitle(Client *c);
+ static void updatewindowtype(Client *c);
+ static void updatewmhints(Client *c);
+ static void view(const Arg *arg);
+ static Client *wintoclient(Window w);
++static int winisdock(Window w);
+ static Monitor *wintomon(Window w);
+ static int xerror(Display *dpy, XErrorEvent *ee);
+ static int xerrordummy(Display *dpy, XErrorEvent *ee);
+@@ -234,6 +251,7 @@
+ static void zoom(const Arg *arg);
+ 
+ /* variables */
++static Dock *docks = NULL;
+ static const char broken[] = "broken";
+ static char stext[256];
+ static int screen;
+@@ -253,6 +271,7 @@
+ 	[FocusIn] = focusin,
+ 	[KeyPress] = keypress,
+ 	[MappingNotify] = mappingnotify,
++	[MapNotify] = mapnotify,
+ 	[MapRequest] = maprequest,
+ 	[MotionNotify] = motionnotify,
+ 	[PropertyNotify] = propertynotify,
+@@ -517,6 +536,15 @@
+ 	XClientMessageEvent *cme = &e->xclient;
+ 	Client *c = wintoclient(cme->window);
+ 
++	if (cme->window == root && cme->format == 32
++	&& cme->message_type == netatom[NetCurrentDesktop]) {
++		if (cme->data.l[0] >= 0
++		&& (unsigned long)cme->data.l[0] < LENGTH(tags)) {
++			const Arg a = {.ui = 1 << cme->data.l[0]};
++			view(&a);
++		}
++		return;
++	}
+ 	if (!c)
+ 		return;
+ 	if (cme->message_type == netatom[NetWMState]) {
+@@ -527,6 +555,18 @@
+ 	} else if (cme->message_type == netatom[NetActiveWindow]) {
+ 		if (c != selmon->sel && !c->isurgent)
+ 			seturgent(c, 1);
++	} else if (cme->format == 32
++	&& cme->message_type == netatom[NetWMDesktop]) {
++		if (cme->data.l[0] == 0xFFFFFFFFL)
++			c->tags = TAGMASK;
++		else if (cme->data.l[0] >= 0
++		&& (unsigned long)cme->data.l[0] < LENGTH(tags))
++			c->tags = 1 << cme->data.l[0];
++		else
++			return;
++		setclienttagprop(c);
++		focus(NULL);
++		arrange(c->mon);
+ 	}
+ }
+ 
+@@ -565,6 +605,7 @@
+ 		if (updategeom() || dirty) {
+ 			drw_resize(drw, sw, bh);
+ 			updatebars();
++			updatestruts();
+ 			for (m = mons; m; m = m->next) {
+ 				for (c = m->clients; c; c = c->next)
+ 					if (c->isfullscreen)
+@@ -654,6 +695,8 @@
+ 
+ 	if ((c = wintoclient(ev->window)))
+ 		unmanage(c, 1);
++	else if (dockremove(ev->window))
++		updatestruts();
+ }
+ 
+ void
+@@ -807,6 +850,7 @@
+ 		XDeleteProperty(dpy, root, netatom[NetActiveWindow]);
+ 	}
+ 	selmon->sel = c;
++	updatecurrentdesktop();
+ 	drawbars();
+ }
+ 
+@@ -1034,6 +1078,13 @@
+ 	Client *c, *t = NULL;
+ 	Window trans = None;
+ 	XWindowChanges wc;
++
++	if (winisdock(w)) {
++		managedock(w);
++		XMapRaised(dpy, w);
++		updatestruts();
++		return;
++	}
+ 
+ 	c = ecalloc(1, sizeof(Client));
+ 	c->win = w;
+@@ -1078,6 +1129,7 @@
+ 	attachstack(c);
+ 	XChangeProperty(dpy, root, netatom[NetClientList], XA_WINDOW, 32, PropModeAppend,
+ 		(unsigned char *) &(c->win), 1);
++	setclienttagprop(c);
+ 	XMoveResizeWindow(dpy, c->win, c->x + 2 * sw, c->y, c->w, c->h); /* some windows require this */
+ 	setclientstate(c, NormalState);
+ 	if (c->mon == selmon)
+@@ -1089,6 +1141,21 @@
+ }
+ 
+ void
++managedock(Window w)
++{
++	Dock *d;
++
++	for (d = docks; d; d = d->next)
++		if (d->win == w)
++			return;
++	d = ecalloc(1, sizeof(Dock));
++	d->win = w;
++	d->next = docks;
++	docks = d;
++	XSelectInput(dpy, w, PropertyChangeMask|StructureNotifyMask);
++}
++
++void
+ mappingnotify(XEvent *e)
+ {
+ 	XMappingEvent *ev = &e->xmapping;
+@@ -1096,6 +1163,17 @@
+ 	XRefreshKeyboardMapping(ev);
+ 	if (ev->request == MappingKeyboard)
+ 		grabkeys();
++}
++
++void
++mapnotify(XEvent *e)
++{
++	XMapEvent *ev = &e->xmap;
++
++	if (ev->override_redirect && winisdock(ev->window)) {
++		managedock(ev->window);
++		updatestruts();
++	}
+ }
+ 
+ void
+@@ -1222,8 +1300,16 @@
+ propertynotify(XEvent *e)
+ {
+ 	Client *c;
++	Dock *d;
+ 	Window trans;
+ 	XPropertyEvent *ev = &e->xproperty;
++
++	for (d = docks; d && d->win != ev->window; d = d->next);
++	if (d && (ev->atom == netatom[NetWMStrut]
++	|| ev->atom == netatom[NetWMStrutPartial])) {
++		updatestruts(); /* handles PropertyNewValue and PropertyDelete */
++		return;
++	}
+ 
+ 	if ((ev->window == root) && (ev->atom == XA_WM_NAME))
+ 		updatestatus();
+@@ -1400,7 +1486,8 @@
+ 	if (XQueryTree(dpy, root, &d1, &d2, &wins, &num)) {
+ 		for (i = 0; i < num; i++) {
+ 			if (!XGetWindowAttributes(dpy, wins[i], &wa)
+-			|| wa.override_redirect || XGetTransientForHint(dpy, wins[i], &d1))
++			|| (wa.override_redirect && !winisdock(wins[i]))
++			|| XGetTransientForHint(dpy, wins[i], &d1))
+ 				continue;
+ 			if (wa.map_state == IsViewable || getstate(wins[i]) == IconicState)
+ 				manage(wins[i], &wa);
+@@ -1429,6 +1516,7 @@
+ 	c->tags = m->tagset[m->seltags]; /* assign tags of target monitor */
+ 	attach(c);
+ 	attachstack(c);
++	setclienttagprop(c);
+ 	focus(NULL);
+ 	arrange(NULL);
+ }
+@@ -1440,6 +1528,22 @@
+ 
+ 	XChangeProperty(dpy, c->win, wmatom[WMState], wmatom[WMState], 32,
+ 		PropModeReplace, (unsigned char *)data, 2);
++}
++
++void
++setclienttagprop(Client *c)
++{
++	long data[] = { c->tags == TAGMASK ? 0xFFFFFFFFL : 0 };
++	unsigned int i;
++
++	if (c->tags != TAGMASK)
++		for (i = 0; i < LENGTH(tags); i++)
++			if (c->tags & (1 << i)) {
++				data[0] = i;
++				break;
++			}
++	XChangeProperty(dpy, c->win, netatom[NetWMDesktop], XA_CARDINAL, 32,
++		PropModeReplace, (unsigned char *)data, 1);
+ }
+ 
+ int
+@@ -1540,7 +1644,9 @@
+ setup(void)
+ {
+ 	int i;
++	long data[] = { LENGTH(tags) };
+ 	XSetWindowAttributes wa;
++	XTextProperty text;
+ 	Atom utf8string;
+ 	struct sigaction sa;
+ 
+@@ -1578,7 +1684,14 @@
+ 	netatom[NetWMFullscreen] = XInternAtom(dpy, "_NET_WM_STATE_FULLSCREEN", False);
+ 	netatom[NetWMWindowType] = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE", False);
+ 	netatom[NetWMWindowTypeDialog] = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DIALOG", False);
++	netatom[NetWMWindowTypeDock] = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DOCK", False);
++	netatom[NetWMStrut] = XInternAtom(dpy, "_NET_WM_STRUT", False);
++	netatom[NetWMStrutPartial] = XInternAtom(dpy, "_NET_WM_STRUT_PARTIAL", False);
+ 	netatom[NetClientList] = XInternAtom(dpy, "_NET_CLIENT_LIST", False);
++	netatom[NetNumberOfDesktops] = XInternAtom(dpy, "_NET_NUMBER_OF_DESKTOPS", False);
++	netatom[NetCurrentDesktop] = XInternAtom(dpy, "_NET_CURRENT_DESKTOP", False);
++	netatom[NetDesktopNames] = XInternAtom(dpy, "_NET_DESKTOP_NAMES", False);
++	netatom[NetWMDesktop] = XInternAtom(dpy, "_NET_WM_DESKTOP", False);
+ 	/* init cursors */
+ 	cursor[CurNormal] = drw_cur_create(drw, XC_left_ptr);
+ 	cursor[CurResize] = drw_cur_create(drw, XC_sizing);
+@@ -1601,6 +1714,14 @@
+ 	/* EWMH support per view */
+ 	XChangeProperty(dpy, root, netatom[NetSupported], XA_ATOM, 32,
+ 		PropModeReplace, (unsigned char *) netatom, NetLast);
++	XChangeProperty(dpy, root, netatom[NetNumberOfDesktops], XA_CARDINAL, 32,
++		PropModeReplace, (unsigned char *)data, 1);
++	if (Xutf8TextListToTextProperty(dpy, (char **)tags, LENGTH(tags),
++			XUTF8StringStyle, &text) >= Success) {
++		XSetTextProperty(dpy, root, &text, netatom[NetDesktopNames]);
++		XFree(text.value);
++	}
++	updatecurrentdesktop();
+ 	XDeleteProperty(dpy, root, netatom[NetClientList]);
+ 	/* select events */
+ 	wa.cursor = cursor[CurNormal]->cursor;
+@@ -1671,6 +1792,7 @@
+ {
+ 	if (selmon->sel && arg->ui & TAGMASK) {
+ 		selmon->sel->tags = arg->ui & TAGMASK;
++		setclienttagprop(selmon->sel);
+ 		focus(NULL);
+ 		arrange(selmon);
+ 	}
+@@ -1745,6 +1867,7 @@
+ 	newtags = selmon->sel->tags ^ (arg->ui & TAGMASK);
+ 	if (newtags) {
+ 		selmon->sel->tags = newtags;
++		setclienttagprop(selmon->sel);
+ 		focus(NULL);
+ 		arrange(selmon);
+ 	}
+@@ -1812,7 +1935,8 @@
+ 			setclientstate(c, WithdrawnState);
+ 		else
+ 			unmanage(c, 0);
+-	}
++	} else if (dockremove(ev->window))
++		updatestruts();
+ }
+ 
+ void
+@@ -1837,13 +1961,143 @@
+ 	}
+ }
+ 
++int
++winisdock(Window w)
++{
++	Atom actual;
++	int format, ret = 0;
++	unsigned long i, nitems, after, *p = NULL;
++
++	if (XGetWindowProperty(dpy, w, netatom[NetWMWindowType], 0L, 32L, False,
++			XA_ATOM, &actual, &format, &nitems, &after,
++			(unsigned char **)&p) == Success && p) {
++		if (actual == XA_ATOM && format == 32)
++			for (i = 0; i < nitems; i++)
++				if (p[i] == netatom[NetWMWindowTypeDock])
++					ret = 1;
++		XFree(p);
++	}
++	return ret;
++}
++
++int
++dockremove(Window w)
++{
++	Dock **p, *d;
++
++	for (p = &docks; (d = *p); p = &d->next)
++		if (d->win == w) {
++			*p = d->next;
++			free(d);
++			return 1;
++		}
++	return 0;
++}
++
++int
++getcardinals(Window w, Atom prop, long count, unsigned long *data)
++{
++	Atom actual;
++	int format, ok = 0;
++	unsigned long nitems, after, *p = NULL;
++
++	if (XGetWindowProperty(dpy, w, prop, 0L, count, False, XA_CARDINAL,
++			&actual, &format, &nitems, &after,
++			(unsigned char **)&p) == Success && p) {
++		if (actual == XA_CARDINAL && format == 32
++		&& nitems >= (unsigned long)count) {
++			memcpy(data, p, count * sizeof(*data));
++			ok = 1;
++		}
++		XFree(p);
++	}
++	return ok;
++}
++
++void
++getstrut(Window w, unsigned long s[12])
++{
++	memset(s, 0, 12 * sizeof(*s));
++	s[5] = s[7] = sh;
++	s[9] = s[11] = sw;
++	/* _NET_WM_STRUT_PARTIAL takes precedence, including an all-zero one. */
++	if (!getcardinals(w, netatom[NetWMStrutPartial], 12, s))
++		getcardinals(w, netatom[NetWMStrut], 4, s);
++}
++
++void
++updatecurrentdesktop(void)
++{
++	long data[] = { 0 };
++	unsigned int i;
++
++	/* EWMH has one desktop; use the highest selected tag for combined views. */
++	for (i = 0; i < LENGTH(tags); i++)
++		if (selmon->tagset[selmon->seltags] & (1 << i))
++			data[0] = i;
++	XChangeProperty(dpy, root, netatom[NetCurrentDesktop], XA_CARDINAL, 32,
++		PropModeReplace, (unsigned char *)data, 1);
++}
++
++void
++updatestruts(void)
++{
++	Dock *d;
++	Monitor *m;
++	XWindowAttributes wa;
++	unsigned long s[12];
++	long v;
++
++	for (m = mons; m; m = m->next)
++		m->ebl = m->ebr = m->ebt = m->ebb = 0;
++	for (d = docks; d; d = d->next) {
++		if (!XGetWindowAttributes(dpy, d->win, &wa))
++			continue;
++		getstrut(d->win, s);
++		for (m = mons; m; m = m->next) {
++			/* Ranges select the root edge; geometry disambiguates Xinerama. */
++			if (wa.x + wa.width <= m->mx || wa.x >= m->mx + m->mw
++			|| wa.y + wa.height <= m->my || wa.y >= m->my + m->mh)
++				continue;
++			/* Strut ranges are root-relative; treat their ends as exclusive. */
++			if ((long)s[5] > m->my && (long)s[4] < m->my + m->mh) {
++				v = (long)s[0] - m->mx;
++				if (v > 0)
++					m->ebl = MAX(m->ebl, MIN((long)m->mw, v));
++			}
++			if ((long)s[7] > m->my && (long)s[6] < m->my + m->mh) {
++				v = (long)s[1] - (sw - (m->mx + m->mw));
++				if (v > 0)
++					m->ebr = MAX(m->ebr, MIN((long)m->mw, v));
++			}
++			if ((long)s[9] > m->mx && (long)s[8] < m->mx + m->mw) {
++				v = (long)s[2] - m->my;
++				if (v > 0)
++					m->ebt = MAX(m->ebt, MIN((long)m->mh, v));
++			}
++			if ((long)s[11] > m->mx && (long)s[10] < m->mx + m->mw) {
++				v = (long)s[3] - (sh - (m->my + m->mh));
++				if (v > 0)
++					m->ebb = MAX(m->ebb, MIN((long)m->mh, v));
++			}
++		}
++	}
++	for (m = mons; m; m = m->next) {
++		updatebarpos(m);
++		XMoveResizeWindow(dpy, m->barwin, m->wx, m->by, m->ww, bh);
++	}
++	arrange(NULL);
++}
++
+ void
+ updatebarpos(Monitor *m)
+ {
+-	m->wy = m->my;
+-	m->wh = m->mh;
++	m->wx = m->mx + m->ebl;
++	m->wy = m->my + m->ebt;
++	m->ww = MAX(1, m->mw - m->ebl - m->ebr);
++	m->wh = MAX(1, m->mh - m->ebt - m->ebb);
+ 	if (m->showbar) {
+-		m->wh -= bh;
++		m->wh = MAX(1, m->wh - bh);
+ 		m->by = m->topbar ? m->wy : m->wy + m->wh;
+ 		m->wy = m->topbar ? m->wy + bh : m->wy;
+ 	} else

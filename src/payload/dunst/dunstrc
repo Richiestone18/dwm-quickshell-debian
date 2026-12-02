@@ -1,0 +1,45 @@
+# Tokyo Night inicial; matugen reemplaza este archivo.
+[global]
+    font = JetBrains Mono 11
+    frame_width = 2
+    corner_radius = 12
+    padding = 12
+    horizontal_padding = 14
+    icon_size = 48
+    width = (280, 380)
+    offset = (14, 48)
+    origin = top-right
+    transparency = 8
+    progress_bar = true
+    progress_bar_height = 12
+    separator_height = 2
+    separator_color = frame
+    sort = yes
+    alignment = left
+    word_wrap = yes
+    stack_duplicates = true
+    history_length = 20
+    mouse_left_click = close_current
+    mouse_middle_click = do_action, close_current
+    mouse_right_click = close_all
+
+[urgency_low]
+    background = "#24283b"
+    foreground = "#a9b1d6"
+    frame_color = "#414868"
+    highlight = "#7aa2f7"
+    timeout = 5
+
+[urgency_normal]
+    background = "#1a1b26"
+    foreground = "#c0caf5"
+    frame_color = "#7aa2f7"
+    highlight = "#7aa2f7"
+    timeout = 8
+
+[urgency_critical]
+    background = "#542a3a"
+    foreground = "#c0caf5"
+    frame_color = "#f7768e"
+    highlight = "#f7768e"
+    timeout = 0

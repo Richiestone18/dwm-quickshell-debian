@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Selector de fondos mediante Rofi; conserva espacios en los nombres.
+set -euo pipefail
+CFG="$HOME/.config/dwm-quickshell"
+WALLS="${XDG_DATA_HOME:-$HOME/.local/share}/wallpapers"
+[ -d "$WALLS" ] || { printf 'No existe %s\n' "$WALLS" >&2; exit 1; }
+choice=$(
+    find "$WALLS" -maxdepth 1 -type f \
+        \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) \
+        -printf '%f\n' | sort |
+    rofi -dmenu -i -p 'Fondo y colores' -config "$CFG/rofi/config.rasi"
+) || exit 0
+[ -n "$choice" ] || exit 0
+exec "$CFG/scripts/fondo-tema" "$WALLS/$choice"

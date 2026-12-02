@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Cambia el fondo y genera toda la paleta con matugen.
+set -euo pipefail
+CFG="$HOME/.config/dwm-quickshell"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/dwm-quickshell"
+COLOR_RESPALDO="#7aa2f7"   # azul Tokyo Night, usado si la imagen no da color
+
+if [ "$#" -ne 1 ]; then
+    printf 'Uso: fondo-tema /ruta/a/imagen.{png,jpg,jpeg,webp}\n' >&2
+    exit 2
+fi
+IMG=$(readlink -f -- "$1") || exit 1
+[ -f "$IMG" ] || { printf 'No existe la imagen: %s\n' "$1" >&2; exit 1; }
+case "${IMG,,}" in
+    *.png|*.jpg|*.jpeg|*.webp) ;;
+    *) printf 'Formato no admitido; usa PNG, JPG, JPEG o WEBP.\n' >&2; exit 1 ;;
+esac
+
+# --source-color-index 0 evita el prompt interactivo de matugen cuando la
+# imagen ofrece varios colores candidatos (en un script no hay terminal).
+XDG_CONFIG_HOME="$CFG/xdg" matugen image "$IMG" -m dark --type scheme-vibrant \
+    --source-color-index 0 --fallback-color "$COLOR_RESPALDO" -q
+mkdir -p "$STATE" "$HOME/.cache/dwm-quickshell"
+printf '%s\n' "$IMG" > "$STATE/fondo-actual"
+printf '%s\n' "$IMG" > "$HOME/.cache/dwm-quickshell/current_wallpaper"
+
+# Sin DISPLAY (por ejemplo, al ejecutar desde SSH) solo se generan archivos.
+if [ -n "${DISPLAY:-}" ]; then
+    feh --no-fehbg --bg-fill "$IMG" || true
+    pkill -USR1 -x kitty 2>/dev/null || true
+    if command -v dunstctl >/dev/null 2>&1; then
+        dunstctl reload "$CFG/dunst/dunstrc" >/dev/null 2>&1 || {
+            pkill -x dunst 2>/dev/null || true
+            nohup dunst -config "$CFG/dunst/dunstrc" >/dev/null 2>&1 </dev/null &
+        }
+    fi
+fi
+printf 'Fondo y paleta actualizados: %s\n' "$IMG"

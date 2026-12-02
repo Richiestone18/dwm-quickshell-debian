@@ -1,0 +1,9 @@
+#!/bin/sh
+# Entorno que debe existir antes de lanzar dwm y sus procesos hijos.
+export KITTY_CONFIG_DIRECTORY="$HOME/.config/dwm-quickshell/kitty"
+export QT_QPA_PLATFORM=xcb
+export XDG_CURRENT_DESKTOP=dwm
+export XDG_SESSION_DESKTOP=dwm
+[ -f "$HOME/.config/dwm-quickshell/scripts/autostart.sh" ] &&
+    "$HOME/.config/dwm-quickshell/scripts/autostart.sh" &
+exec /usr/local/bin/dwm

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Uso: barra start|restart|log
+set -u
+P="$HOME/.config/dwm-quickshell/quickshell"
+cd "$HOME" || exit 1
+
+# Quickshell no sigue por sí solo el tema de iconos de GTK.
+icon_theme=$(gsettings get org.gnome.desktop.interface icon-theme 2>/dev/null | tr -d "'")
+[ -n "$icon_theme" ] && export QS_ICON_THEME="$icon_theme"
+
+case "${1:-restart}" in
+    start)
+        exec qs -p "$P" -d -n
+        ;;
+    restart)
+        for _ in $(seq 1 25); do
+            pgrep -u "$(id -u)" -f "^qs -p $P -d -n$" >/dev/null 2>&1 || break
+            timeout 5 qs -p "$P" kill >/dev/null 2>&1 || true
+            sleep 0.2
+        done
+        exec qs -p "$P" -d -n
+        ;;
+    log)
+        exec qs -p "$P" log
+        ;;
+    *)
+        printf 'Uso: barra start|restart|log\n' >&2
+        exit 2
+        ;;
+esac

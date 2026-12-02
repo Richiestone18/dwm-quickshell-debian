@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16161e"/>
+      <stop offset="0.58" stop-color="#1a1b26"/>
+      <stop offset="1" stop-color="#24283b"/>
+    </linearGradient>
+    <radialGradient id="moonGlow">
+      <stop offset="0" stop-color="#7dcfff" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#7aa2f7" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tower" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f7768e"/>
+      <stop offset="1" stop-color="#bb9af7"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <circle cx="1510" cy="230" r="250" fill="url(#moonGlow)"/>
+  <circle cx="1510" cy="230" r="86" fill="#c0caf5" opacity="0.92"/>
+  <circle cx="1480" cy="205" r="15" fill="#a9b1d6" opacity="0.32"/>
+  <circle cx="1540" cy="250" r="23" fill="#a9b1d6" opacity="0.25"/>
+  <g fill="#7aa2f7" opacity="0.55">
+    <circle cx="200" cy="170" r="2"/><circle cx="390" cy="260" r="3"/>
+    <circle cx="650" cy="135" r="2"/><circle cx="840" cy="230" r="2"/>
+    <circle cx="1080" cy="120" r="3"/><circle cx="1250" cy="310" r="2"/>
+    <circle cx="1740" cy="120" r="2"/><circle cx="1810" cy="350" r="3"/>
+  </g>
+  <path d="M0 825 L0 690 90 690 90 750 155 750 155 625 245 625 245 770 315 770 315 665 390 665 390 790 455 790 455 600 525 600 525 735 600 735 600 680 675 680 675 790 750 790 750 640 820 640 820 760 905 760 905 690 990 690 990 795 1060 795 1060 650 1140 650 1140 760 1215 760 1215 610 1300 610 1300 785 1370 785 1370 670 1450 670 1450 760 1525 760 1525 630 1610 630 1610 750 1690 750 1690 680 1770 680 1770 745 1840 745 1840 650 1920 650 1920 1080 0 1080Z" fill="#11121c"/>
+  <g opacity="0.92">
+    <path d="M850 790 L925 360 L1000 790 Z" fill="none" stroke="url(#tower)" stroke-width="17" stroke-linejoin="round"/>
+    <path d="M890 560 L960 560 M875 650 L975 650 M910 455 L940 455" stroke="#7dcfff" stroke-width="13"/>
+    <path d="M925 360 L925 275" stroke="#f7768e" stroke-width="10"/>
+    <circle cx="925" cy="265" r="10" fill="#f7768e"/>
+  </g>
+  <rect y="790" width="1920" height="290" fill="#15161e"/>
+  <path d="M0 865 Q480 805 960 865 T1920 865 V1080 H0Z" fill="#1a1b26"/>
+  <path d="M0 930 Q480 870 960 930 T1920 930" fill="none" stroke="#414868" stroke-width="4" opacity="0.5"/>
+  <g fill="#e0af68" opacity="0.7">
+    <rect x="120" y="920" width="12" height="8"/><rect x="180" y="960" width="12" height="8"/>
+    <rect x="1180" y="900" width="12" height="8"/><rect x="1240" y="950" width="12" height="8"/>
+    <rect x="1570" y="910" width="12" height="8"/><rect x="1650" y="970" width="12" height="8"/>
+  </g>
+</svg>

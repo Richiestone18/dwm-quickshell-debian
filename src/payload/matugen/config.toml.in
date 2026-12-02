@@ -1,0 +1,27 @@
+# Configuración generada por instalar-dwm-quickshell.
+# Matugen 4.x: modo oscuro y esquema vibrante por defecto.
+[config]
+
+[templates.quickshell]
+input_path = "@HOME@/.config/dwm-quickshell/matugen/templates/Theme.qml"
+output_path = "@HOME@/.config/dwm-quickshell/quickshell/Theme.qml"
+
+[templates.rofi]
+input_path = "@HOME@/.config/dwm-quickshell/matugen/templates/colors.rasi"
+output_path = "@HOME@/.config/dwm-quickshell/rofi/colors.rasi"
+
+[templates.kitty]
+input_path = "@HOME@/.config/dwm-quickshell/matugen/templates/kitty-colors.conf"
+output_path = "@HOME@/.config/dwm-quickshell/kitty/colors.conf"
+
+[templates.dunst]
+input_path = "@HOME@/.config/dwm-quickshell/matugen/templates/dunstrc"
+output_path = "@HOME@/.config/dwm-quickshell/dunst/dunstrc"
+
+[templates.gtk3]
+input_path = "@HOME@/.config/dwm-quickshell/matugen/templates/gtk-colors.css"
+output_path = "@HOME@/.config/gtk-3.0/dwm-colors.css"
+
+[templates.gtk4]
+input_path = "@HOME@/.config/dwm-quickshell/matugen/templates/gtk-colors.css"
+output_path = "@HOME@/.config/gtk-4.0/dwm-colors.css"
